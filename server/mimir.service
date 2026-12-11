@@ -1,0 +1,17 @@
+[Unit]
+Description=Mimir bookmark, history and tab sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/mimir-server -addr 127.0.0.1:8585 -data /var/lib/mimir
+DynamicUser=yes
+StateDirectory=mimir
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

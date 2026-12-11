@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/32.png" alt="">
+    <strong>Mimir</strong>
+    <span id="status" class="status"></span>
+  </header>
+
+  <div id="guard" class="banner warn" hidden>
+    <p id="guardText"></p>
+    <div class="row">
+      <button id="confirmDelete">Delete everywhere</button>
+      <button id="discardLocal">Bring them back</button>
+    </div>
+  </div>
+
+  <div id="update" class="banner" hidden>
+    <p id="updateText"></p>
+    <div class="row">
+      <button id="download">Download</button>
+    </div>
+  </div>
+
+  <nav>
+    <button data-tab="history" class="active">History</button>
+    <button data-tab="tabs">Tabs</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+
+  <section id="history">
+    <input id="q" type="search" placeholder="Search the history of every device" autocomplete="off">
+    <ul id="results"></ul>
+  </section>
+
+  <section id="tabs" hidden>
+    <div id="devices"></div>
+  </section>
+
+  <section id="settings" hidden>
+    <label>Server<input id="server" placeholder="https://mimir.example.com"></label>
+    <label>Device name<input id="device" placeholder="laptop"></label>
+    <label>Token (optional)<input id="token" type="password"></label>
+    <div class="row">
+      <button id="save">Save</button>
+      <button id="sync">Sync now</button>
+      <button id="open">Dashboard</button>
+    </div>
+    <p id="last" class="dim"></p>
+    <p class="dim">Type <kbd>m</kbd> and a space in the address bar to search history. Right-click → Send with Mimir to open a page on another device.</p>
+  </section>
+
+  <script src="popup.js"></script>
+</body>
+</html>

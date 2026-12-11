@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mimir</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect x='4' y='4' width='120' height='120' rx='28' fill='%23151618' stroke='%2326272a' stroke-width='4'/%3E%3Cpath d='M40 30V98M88 30V98M40 30L88 70M88 30L40 70' fill='none' stroke='%23e6e7ea' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='64' cy='50' r='5' fill='%23e5ae52'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --ground: #0a0a0c; --panel: #0e0e10; --raised: #151618; --hover: #212224; --line: #1d1d1f; --edge: #26272a;
+    --text: #e6e7ea; --bright: #f7f8f8; --dim: #8a8f98; --green: #b5c98f; --warm: #e5ae52; --hot: #e2715a; --blue: #8fb0d9;
+    --c1: #8fb0d9; --c2: #b5c98f; --c3: #e5ae52; --c4: #cba6c9; --c5: #88c0c8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--text); font: 14px/1.5 Inter, system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 16px 48px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+  header svg { width: 32px; height: 32px; flex: none; }
+  h1 { margin: 0; font-size: 20px; font-weight: 600; color: var(--bright); }
+  header .meta { margin-left: auto; color: var(--dim); font-size: 12px; text-align: right; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 28px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card .k { color: var(--dim); font-size: 12px; }
+  .card .v { margin-top: 2px; font-size: 22px; font-weight: 600; color: var(--bright); font-variant-numeric: tabular-nums; }
+  .card .s { color: var(--dim); font-size: 12px; margin-top: 2px; }
+  h2 { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 10px; }
+  section { margin-bottom: 28px; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+  .pad { padding: 14px 16px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 10px 14px; text-align: left; white-space: nowrap; }
+  th { color: var(--dim); font-weight: 500; font-size: 12px; border-bottom: 1px solid var(--line); }
+  tr + tr td { border-top: 1px solid var(--line); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--edge); }
+  .dot.on { background: var(--green); }
+  .dot.idle { background: var(--warm); }
+  .dim { color: var(--dim); }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .empty { padding: 16px; color: var(--dim); }
+  .err { color: var(--hot); }
+  button { background: var(--raised); color: var(--text); border: 1px solid var(--edge); border-radius: 7px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  button:hover { background: var(--hover); }
+  input { width: 100%; padding: 8px 10px; background: var(--raised); color: var(--text); border: 1px solid var(--edge); border-radius: 7px; font: inherit; outline: none; }
+  .sub { font-size: 12px; color: var(--dim); margin-bottom: 10px; }
+  .bars .row { display: grid; grid-template-columns: 140px 1fr 44px; gap: 10px; align-items: center; margin: 5px 0; font-size: 13px; }
+  .bars .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bars .track { height: 8px; background: var(--raised); border-radius: 4px; overflow: hidden; }
+  .bars .fill { height: 100%; background: var(--c1); border-radius: 4px; }
+  .bars .n { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .chart { display: flex; align-items: flex-end; gap: 6px; height: 140px; }
+  .chart .col { flex: 1; display: flex; flex-direction: column-reverse; height: 100%; min-width: 0; }
+  .chart .seg { width: 100%; }
+  .chart .seg:first-child { border-radius: 0 0 3px 3px; }
+  .chart .seg:last-child { border-radius: 3px 3px 0 0; }
+  .axis { display: flex; gap: 6px; margin-top: 6px; font-size: 11px; color: var(--dim); }
+  .axis span { flex: 1; text-align: center; min-width: 0; overflow: hidden; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--dim); }
+  .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+  .tree { padding: 8px 12px 12px; max-height: 520px; overflow-y: auto; }
+  .tree ul { list-style: none; margin: 0; padding-left: 18px; }
+  .tree > ul { padding-left: 0; }
+  .tree li { margin: 2px 0; }
+  .tree summary { cursor: pointer; color: var(--text); }
+  .tree summary::marker { color: var(--dim); }
+  .tree .bm { display: flex; gap: 8px; min-width: 0; }
+  .tree .bm a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tree .bm .u { color: var(--dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tree mark { background: #e5ae5240; color: inherit; border-radius: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg viewBox="0 0 128 128"><rect x="4" y="4" width="120" height="120" rx="28" fill="#151618" stroke="#26272a" stroke-width="4"/><path d="M40 30V98M88 30V98M40 30L88 70M88 30L40 70" fill="none" stroke="#e6e7ea" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><circle cx="64" cy="50" r="5" fill="#e5ae52"/></svg>
+    <h1>Mimir</h1>
+    <div class="meta" id="meta"></div>
+  </header>
+
+  <div class="cards" id="cards"></div>
+
+  <section>
+    <h2>Devices</h2>
+    <div class="box" id="devices"></div>
+  </section>
+
+  <section>
+    <h2>History</h2>
+    <div class="grid2">
+      <div class="box pad"><div class="sub">Visits per day, last 14 days</div><div id="daily"></div></div>
+      <div class="box pad"><div class="sub">Top sites, last 30 days</div><div class="bars" id="top"></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Bookmarks</h2>
+    <div class="box">
+      <div class="pad" style="padding-bottom:0"><input id="bq" type="search" placeholder="Search bookmarks" autocomplete="off"></div>
+      <div class="tree" id="tree"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Bookmark versions</h2>
+    <div class="box" id="versions"></div>
+  </section>
+
+  <section>
+    <h2>Backups</h2>
+    <div class="box" id="backups"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const num = (n) => (n || 0).toLocaleString("en-US");
+const COLORS = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)"];
+const ROOT_NAMES = { "bookmarks-bar": "Bookmarks bar", other: "Other bookmarks", mobile: "Mobile bookmarks" };
+
+function ago(t, now) {
+  if (!t) return "—";
+  const s = Math.max(0, Math.round((now - t) / 1000));
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago";
+  if (s < 86400 * 7) return Math.floor(s / 86400) + " d ago";
+  return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function size(b) {
+  if (b < 1024) return b + " B";
+  if (b < 1048576) return (b / 1024).toFixed(1) + " KB";
+  return (b / 1048576).toFixed(1) + " MB";
+}
+
+function uptime(ms) {
+  const m = Math.floor(ms / 60000);
+  if (m < 60) return `${m} min`;
+  if (m < 1440) return `${Math.floor(m / 60)} h ${m % 60} min`;
+  return `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`;
+}
+
+function agent(ua) {
+  if (!ua) return "—";
+  const os = /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Android/.test(ua) ? "Android" : /Linux/.test(ua) ? "Linux" : "";
+  const v = (ua.match(/Chrome\/(\d+)/) || [])[1];
+  return [os, v ? "Chromium " + v : ""].filter(Boolean).join(" · ") || ua.slice(0, 40);
+}
+
+const card = (k, v, s) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+
+// ----
+
+function renderDaily(stats, names) {
+  const color = Object.fromEntries(names.map((n, i) => [n, COLORS[i % COLORS.length]]));
+  const max = Math.max(1, ...stats.daily.map((d) => Object.values(d.devices).reduce((a, b) => a + b, 0)));
+  const cols = stats.daily.map((d) => {
+    const segs = Object.entries(d.devices).map(([n, c]) => `<div class="seg" title="${esc(n)}: ${c}" style="height:${(c / max) * 100}%;background:${color[n] || "var(--edge)"}"></div>`).join("");
+    const total = Object.values(d.devices).reduce((a, b) => a + b, 0);
+    return `<div class="col" title="${d.day}: ${total}">${segs}</div>`;
+  }).join("");
+  const axis = stats.daily.map((d, i) => `<span>${i % 2 === 1 ? "" : new Date(d.day + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>`).join("");
+  const legend = names.map((n) => `<span><i style="background:${color[n]}"></i>${esc(n)}</span>`).join("");
+  $("daily").innerHTML = `<div class="chart">${cols}</div><div class="axis">${axis}</div><div class="legend">${legend}</div>`;
+}
+
+function renderTop(stats) {
+  if (!stats.top.length) { $("top").innerHTML = `<div class="dim">No history yet.</div>`; return; }
+  const max = stats.top[0].count;
+  $("top").innerHTML = stats.top.map((t) => `<div class="row"><span class="name">${esc(t.host)}</span><div class="track"><div class="fill" style="width:${(t.count / max) * 100}%"></div></div><span class="n">${num(t.count)}</span></div>`).join("");
+}
+
+// ----
+
+let roots = {};
+let treeRev = -1;
+
+function hl(text, q) {
+  const s = esc(text);
+  if (!q) return s;
+  const i = text.toLowerCase().indexOf(q);
+  if (i < 0) return s;
+  return esc(text.slice(0, i)) + "<mark>" + esc(text.slice(i, i + q.length)) + "</mark>" + esc(text.slice(i + q.length));
+}
+
+function matches(n, q) {
+  if (n.url) return n.title.toLowerCase().includes(q) || n.url.toLowerCase().includes(q);
+  return n.title.toLowerCase().includes(q) || (n.children || []).some((k) => matches(k, q));
+}
+
+function renderNode(n, q, depth) {
+  if (q && !matches(n, q)) return "";
+  if (n.url) return `<li class="bm"><a href="${esc(n.url)}" target="_blank" rel="noopener">${hl(n.title || n.url, q)}</a><span class="u">${hl(n.url, q)}</span></li>`;
+  const kids = (n.children || []).map((k) => renderNode(k, q, depth + 1)).join("");
+  const open = q || depth === 0 ? " open" : "";
+  return `<li><details${open}><summary>${hl(n.title, q)} <span class="dim">(${(n.children || []).length})</span></summary><ul>${kids}</ul></details></li>`;
+}
+
+function renderTree() {
+  const q = $("bq").value.trim().toLowerCase();
+  const html = Object.entries(roots).filter(([, r]) => (r.children || []).length).map(([k, r]) => renderNode({ ...r, title: ROOT_NAMES[k] || r.title }, q, 0)).join("");
+  $("tree").innerHTML = html ? `<ul>${html}</ul>` : `<div class="empty">${q ? "No matching bookmarks." : "No bookmarks yet."}</div>`;
+}
+
+$("bq").oninput = renderTree;
+
+async function loadTree(rev) {
+  if (rev === treeRev) return;
+  treeRev = rev;
+  const b = await (await fetch("/api/bookmarks", { cache: "no-store" })).json();
+  roots = b.roots || {};
+  renderTree();
+}
+
+// ----
+
+async function restore(rev) {
+  if (!confirm(`Restore bookmarks to version ${rev}? Every device picks it up within a minute.`)) return;
+  const r = await fetch("/api/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rev }) });
+  if (!r.ok) alert("Restore failed: HTTP " + r.status);
+  load();
+}
+
+async function loadVersions(current, now) {
+  const vs = await (await fetch("/api/versions", { cache: "no-store" })).json();
+  $("versions").innerHTML = vs.length ? `<table>
+    <tr><th>Version</th><th>Time</th><th>Device</th><th class="num">Bookmarks</th><th></th></tr>
+    ${vs.map((v, i) => {
+      const prev = vs[i + 1];
+      const diff = prev ? v.count - prev.count : 0;
+      const d = !prev || !diff ? "" : ` <span class="${diff < 0 ? "err" : "dim"}">(${diff > 0 ? "+" : ""}${diff})</span>`;
+      return `<tr>
+        <td>${v.rev}${v.rev === current ? ' <span class="dim">· current</span>' : ""}</td>
+        <td class="dim">${new Date(v.updated).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${ago(v.updated, now)}</td>
+        <td>${esc(v.device)}${v.note ? ` <span class="dim">· ${esc(v.note)}</span>` : ""}</td>
+        <td class="num">${num(v.count)}${d}</td>
+        <td class="num">${v.rev === current ? "" : `<button data-rev="${v.rev}">Restore</button>`}</td>
+      </tr>`;
+    }).join("")}
+  </table>` : `<div class="empty">No versions yet.</div>`;
+  $("versions").querySelectorAll("button[data-rev]").forEach((b) => (b.onclick = () => restore(Number(b.dataset.rev))));
+}
+
+// ----
+
+async function load() {
+  let d;
+  try {
+    d = await (await fetch("/api/status", { cache: "no-store" })).json();
+  } catch (e) {
+    $("meta").innerHTML = `<span class="err">Server unreachable</span>`;
+    return;
+  }
+  const now = d.now;
+  $("meta").innerHTML = `Up ${uptime(now - d.started)}<br>Updated ${new Date(now).toLocaleTimeString("en-GB")}`;
+
+  const last = d.backups[0];
+  $("cards").innerHTML =
+    card("Bookmarks", num(d.bookmarks.count), d.bookmarks.updated ? `last change ${esc(d.bookmarks.device || "?")} · ${ago(d.bookmarks.updated, now)}` : "none yet") +
+    card("History entries", num(d.history.total), `limit ${num(d.history.max)}`) +
+    card("Data", size(d.dataSize), `version ${d.bookmarks.rev}`) +
+    card("Last backup", last ? new Date(last.time).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "—", last ? `${d.backups.length} backup${d.backups.length === 1 ? "" : "s"} · ${size(last.size)}` : "none yet") +
+    card("Extension", esc(d.extension || "—"), d.extension ? `<a href="/api/extension.zip">Download</a>` : "");
+
+  const devs = Object.entries(d.devices).sort((a, b) => b[1].lastSeen - a[1].lastSeen);
+  $("devices").innerHTML = devs.length ? `<table>
+    <tr><th>Device</th><th>Last seen</th><th>Last push</th><th>Last pull</th><th class="num">History</th><th class="num">Open tabs</th><th>Browser</th><th>Extension</th></tr>
+    ${devs.map(([name, v]) => {
+      const age = now - v.lastSeen;
+      const cls = age < 180e3 ? "on" : age < 3600e3 ? "idle" : "";
+      const old = d.extension && v.version && v.version !== d.extension;
+      return `<tr>
+        <td><span class="dot ${cls}"></span>${esc(name)}</td>
+        <td>${ago(v.lastSeen, now)}</td>
+        <td class="dim">${ago(v.lastPush, now)}</td>
+        <td class="dim">${ago(v.lastPull, now)}</td>
+        <td class="num">${num(v.history)}</td>
+        <td class="num">${num(v.tabs)}</td>
+        <td class="dim">${esc(agent(v.agent))}</td>
+        <td class="${old ? "err" : "dim"}">${esc(v.version || "—")}${old ? " · outdated" : ""}</td>
+      </tr>`;
+    }).join("")}
+  </table>` : `<div class="empty">No devices yet.</div>`;
+
+  renderDaily(d.stats, devs.map(([n]) => n));
+  renderTop(d.stats);
+
+  $("backups").innerHTML = d.backups.length ? `<table>
+    <tr><th>Date</th><th>Time</th><th class="num">Size</th><th></th></tr>
+    ${d.backups.map((b) => `<tr>
+      <td>${new Date(b.time).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long", year: "numeric" })}</td>
+      <td class="dim">${new Date(b.time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</td>
+      <td class="num">${size(b.size)}</td>
+      <td class="num"><a href="/api/backup?name=${encodeURIComponent(b.name)}">Download</a></td>
+    </tr>`).join("")}
+  </table>` : `<div class="empty">No backups yet.</div>`;
+
+  await Promise.all([loadTree(d.bookmarks.rev), loadVersions(d.bookmarks.rev, now)]);
+}
+
+load();
+setInterval(load, 15000);
+</script>
+</body>
+</html>
