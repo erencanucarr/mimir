@@ -14,8 +14,8 @@ If the server runs with `MIMIR_TOKEN`, the sync endpoints marked with 🔒 also 
 |---|---|---|---|
 | GET 🔒 | `/api/bookmarks` | `?rev=` the client's last revision | `{rev, updated, device, roots}` |
 | PUT 🔒 | `/api/bookmarks` | `{device, base, roots}` | `{rev}`, or `409` if `base` is not the current revision |
-| POST 🔒 | `/api/history` | `{device, items: [{url, title, time}]}` | `{added}`; only `http` and `https` URLs are kept |
-| GET 🔒 | `/api/history` | `?q=&limit=` (limit up to 1000) | `{total, items}`, newest first |
+| POST 🔒 | `/api/history` | `{device, items: [{url, title, time}]}` | `{added}`; only `http` and `https` URLs are kept, tracking parameters are removed, and a visit no newer than the device's last visit to that page is ignored |
+| GET 🔒 | `/api/history` | `?q=&limit=` (limit up to 1000) | `{total, visits, items}`, one item per page, most recently visited first. Each item: `{url, title, time, device, count, devices: {name: {count, last}}, recent: [{t, d}]}`; `time` and `device` are those of the last visit |
 | POST 🔒 | `/api/tabs` | `{device, tabs: [{url, title}]}` | `{tabs}` |
 | GET 🔒 | `/api/tabs` | | open tabs per device |
 | POST 🔒 | `/api/send` | `{to, url, title}` | `{id}` |
@@ -41,7 +41,8 @@ If the server runs with `MIMIR_TOKEN`, the sync endpoints marked with 🔒 also 
 
 | Path | |
 |---|---|
-| `data.json` | bookmarks and history |
+| `data.json` | bookmarks, history pages and daily visit counts |
+| `data-before-pages.json` | the old per-visit `data.json`, if the server converted one |
 | `devices.json` | last seen, versions and browsers of each device |
 | `tabs.json`, `inbox.json` | open tabs and tabs waiting to be delivered |
 | `versions/rev-N.json`, `versions.json` | bookmark versions and their index |

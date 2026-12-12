@@ -49,11 +49,39 @@ type Visit struct {
 	Device string  `json:"device"`
 }
 
-type Data struct {
-	Bookmarks Bookmarks `json:"bookmarks"`
-	History   []Visit   `json:"history"`
-	Seq       int64     `json:"seq"`
+// Hit is one visit kept in a page's recent list.
+type Hit struct {
+	T float64 `json:"t"`
+	D string  `json:"d"`
 }
+
+type DevHits struct {
+	Count int     `json:"count"`
+	Last  float64 `json:"last"`
+}
+
+// Page is every visit to one (normalized) URL, from every device.
+type Page struct {
+	URL     string              `json:"url"`
+	Title   string              `json:"title"`
+	Last    float64             `json:"last"`
+	Count   int                 `json:"count"`
+	Devices map[string]*DevHits `json:"devices"`
+	Recent  []Hit               `json:"recent"`
+}
+
+type Data struct {
+	Bookmarks Bookmarks                 `json:"bookmarks"`
+	History   []Visit                   `json:"history,omitempty"` // old format, turned into pages on open
+	Pages     []*Page                   `json:"pages"`
+	Daily     map[string]map[string]int `json:"daily"`
+	Seq       int64                     `json:"seq"`
+}
+
+const (
+	recentHits = 20
+	dailyDays  = 30
+)
 
 type Device struct {
 	LastSeen    int64  `json:"lastSeen"`
@@ -99,7 +127,7 @@ type Store struct {
 	keepVers int
 	maxHist  int
 	data     Data
-	seen     map[string]bool
+	index    map[string]*Page
 	devices  map[string]*Device
 	tabs     map[string]*DeviceTabs
 	inbox    map[string][]Message
@@ -110,8 +138,109 @@ type Store struct {
 	extVer   string
 }
 
-func visitKey(url string, t float64) string {
-	return url + "\x00" + strconv.FormatInt(int64(t), 10)
+// Query parameters that only track where a click came from. Dropping them makes
+// the same page from different links one entry.
+var trackingParams = map[string]bool{
+	"fbclid": true, "gclid": true, "dclid": true, "gbraid": true, "wbraid": true, "msclkid": true,
+	"yclid": true, "igshid": true, "mc_cid": true, "mc_eid": true, "_ga": true, "_gl": true,
+	"ref_src": true, "ref_url": true, "spm": true, "boutiqueid": true, "merchantid": true,
+}
+
+func normalizeURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return ""
+	}
+	if u.RawQuery != "" {
+		kept := []string{}
+		for _, part := range strings.Split(u.RawQuery, "&") {
+			if part == "" {
+				continue
+			}
+			key, _, _ := strings.Cut(part, "=")
+			if k, err := url.QueryUnescape(key); err == nil {
+				key = k
+			}
+			key = strings.ToLower(key)
+			if strings.HasPrefix(key, "utm_") || trackingParams[key] {
+				continue
+			}
+			kept = append(kept, part)
+		}
+		u.RawQuery = strings.Join(kept, "&")
+	}
+	u.ForceQuery = false
+	return u.String()
+}
+
+// addVisit records one visit. A device sends its visits in time order, so a
+// visit no newer than that device's last one for the page was already counted.
+func (s *Store) addVisit(raw, title string, t float64, device string) bool {
+	u := normalizeURL(raw)
+	if u == "" || t <= 0 {
+		return false
+	}
+	p := s.index[u]
+	if p == nil {
+		p = &Page{URL: u, Devices: map[string]*DevHits{}}
+		s.index[u] = p
+		s.data.Pages = append(s.data.Pages, p)
+	}
+	d := p.Devices[device]
+	if d == nil {
+		d = &DevHits{}
+		p.Devices[device] = d
+	}
+	if d.Count > 0 && t <= d.Last {
+		return false
+	}
+	d.Count++
+	d.Last = t
+	p.Count++
+	if t >= p.Last {
+		p.Last = t
+		if title != "" {
+			p.Title = title
+		}
+	} else if p.Title == "" {
+		p.Title = title
+	}
+	p.Recent = append(p.Recent, Hit{t, device})
+	sort.Slice(p.Recent, func(i, j int) bool { return p.Recent[i].T < p.Recent[j].T })
+	if len(p.Recent) > recentHits {
+		p.Recent = append([]Hit(nil), p.Recent[len(p.Recent)-recentHits:]...)
+	}
+	day := time.UnixMilli(int64(t)).Format("2006-01-02")
+	if s.data.Daily[day] == nil {
+		s.data.Daily[day] = map[string]int{}
+	}
+	s.data.Daily[day][device]++
+	return true
+}
+
+// trim keeps the newest maxHist pages and dailyDays of daily counts.
+func (s *Store) trim() {
+	if len(s.data.Pages) > s.maxHist {
+		sort.Slice(s.data.Pages, func(i, j int) bool { return s.data.Pages[i].Last > s.data.Pages[j].Last })
+		for _, p := range s.data.Pages[s.maxHist:] {
+			delete(s.index, p.URL)
+		}
+		s.data.Pages = append([]*Page(nil), s.data.Pages[:s.maxHist]...)
+	}
+	cut := time.Now().AddDate(0, 0, -dailyDays).Format("2006-01-02")
+	for day := range s.data.Daily {
+		if day < cut {
+			delete(s.data.Daily, day)
+		}
+	}
+}
+
+func (s *Store) visits() int {
+	n := 0
+	for _, p := range s.data.Pages {
+		n += p.Count
+	}
+	return n
 }
 
 func readJSON(path string, v any) {
@@ -169,7 +298,7 @@ func open(dir string, keep, keepVers, maxHist int, ext []byte) (*Store, error) {
 	}
 	s := &Store{
 		dir: dir, keep: keep, keepVers: keepVers, maxHist: maxHist,
-		seen: map[string]bool{}, devices: map[string]*Device{}, tabs: map[string]*DeviceTabs{}, inbox: map[string][]Message{},
+		index: map[string]*Page{}, devices: map[string]*Device{}, tabs: map[string]*DeviceTabs{}, inbox: map[string][]Message{},
 		started: time.Now().UnixMilli(), ext: ext, extVer: zipVersion(ext),
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "data.json"))
@@ -180,14 +309,38 @@ func open(dir string, keep, keepVers, maxHist int, ext []byte) (*Store, error) {
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
-	kept := s.data.History[:0]
-	for _, v := range s.data.History {
-		if strings.HasPrefix(v.URL, "http://") || strings.HasPrefix(v.URL, "https://") {
-			kept = append(kept, v)
-			s.seen[visitKey(v.URL, v.Time)] = true
-		}
+	if s.data.Daily == nil {
+		s.data.Daily = map[string]map[string]int{}
 	}
-	s.data.History = kept
+	pages := s.data.Pages
+	s.data.Pages = nil
+	for _, p := range pages {
+		if p == nil || p.URL == "" || s.index[p.URL] != nil {
+			continue
+		}
+		if p.Devices == nil {
+			p.Devices = map[string]*DevHits{}
+		}
+		s.index[p.URL] = p
+		s.data.Pages = append(s.data.Pages, p)
+	}
+	if len(s.data.History) > 0 {
+		// Old format: one entry per visit. Keep a copy, then fold into pages.
+		if err := writeFile(filepath.Join(dir, "data-before-pages.json"), b); err != nil {
+			return nil, err
+		}
+		old := s.data.History
+		s.data.History = nil
+		sort.SliceStable(old, func(i, j int) bool { return old[i].Time < old[j].Time })
+		for _, v := range old {
+			s.addVisit(v.URL, v.Title, v.Time, v.Device)
+		}
+		s.trim()
+		if err := s.save(); err != nil {
+			return nil, err
+		}
+		log.Printf("history: %d visits folded into %d pages", len(old), len(s.data.Pages))
+	}
 	readJSON(filepath.Join(dir, "devices.json"), &s.devices)
 	readJSON(filepath.Join(dir, "tabs.json"), &s.tabs)
 	readJSON(filepath.Join(dir, "inbox.json"), &s.inbox)
@@ -414,23 +567,13 @@ func (s *Store) history(w http.ResponseWriter, r *http.Request) {
 		defer s.mu.Unlock()
 		name := deviceName(r, in.Device)
 		added := 0
+		sort.SliceStable(in.Items, func(i, j int) bool { return in.Items[i].Time < in.Items[j].Time })
 		for _, v := range in.Items {
-			if !(strings.HasPrefix(v.URL, "http://") || strings.HasPrefix(v.URL, "https://")) || s.seen[visitKey(v.URL, v.Time)] {
-				continue
+			if s.addVisit(v.URL, v.Title, v.Time, name) {
+				added++
 			}
-			s.data.Seq++
-			v.Seq = s.data.Seq
-			v.Device = name
-			s.data.History = append(s.data.History, v)
-			s.seen[visitKey(v.URL, v.Time)] = true
-			added++
 		}
-		if over := len(s.data.History) - s.maxHist; over > 0 {
-			for _, v := range s.data.History[:over] {
-				delete(s.seen, visitKey(v.URL, v.Time))
-			}
-			s.data.History = append([]Visit(nil), s.data.History[over:]...)
-		}
+		s.trim()
 		if added > 0 {
 			if err := s.save(); err != nil {
 				fail(w, 500, err.Error())
@@ -451,17 +594,34 @@ func (s *Store) history(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		out := []Visit{}
-		for _, v := range s.data.History {
-			if q == "" || strings.Contains(strings.ToLower(v.URL), q) || strings.Contains(strings.ToLower(v.Title), q) {
-				out = append(out, v)
+		type item struct {
+			URL     string              `json:"url"`
+			Title   string              `json:"title"`
+			Time    float64             `json:"time"`
+			Device  string              `json:"device"`
+			Count   int                 `json:"count"`
+			Devices map[string]*DevHits `json:"devices"`
+			Recent  []Hit               `json:"recent"`
+		}
+		found := []*Page{}
+		for _, p := range s.data.Pages {
+			if q == "" || strings.Contains(strings.ToLower(p.URL), q) || strings.Contains(strings.ToLower(p.Title), q) {
+				found = append(found, p)
 			}
 		}
-		sort.Slice(out, func(i, j int) bool { return out[i].Time > out[j].Time })
-		if len(out) > limit {
-			out = out[:limit]
+		sort.Slice(found, func(i, j int) bool { return found[i].Last > found[j].Last })
+		if len(found) > limit {
+			found = found[:limit]
 		}
-		writeJSON(w, 200, map[string]any{"total": len(s.data.History), "items": out})
+		out := make([]item, 0, len(found))
+		for _, p := range found {
+			dev := ""
+			if n := len(p.Recent); n > 0 {
+				dev = p.Recent[n-1].D
+			}
+			out = append(out, item{p.URL, p.Title, p.Last, dev, p.Count, p.Devices, p.Recent})
+		}
+		writeJSON(w, 200, map[string]any{"total": len(s.data.Pages), "visits": s.visits(), "items": out})
 	default:
 		fail(w, 405, "method not allowed")
 	}
@@ -573,15 +733,25 @@ func (s *Store) stats() map[string]any {
 	for i := range days {
 		days[i] = map[string]int{}
 	}
-	for _, v := range s.data.History {
-		if v.Time >= since {
-			if h := host(v.URL); h != "" {
+	for _, p := range s.data.Pages {
+		if p.Last < since {
+			continue
+		}
+		h := host(p.URL)
+		if h == "" {
+			continue
+		}
+		// Only the last recentHits visits of a page have times, so this can undercount
+		// a page opened more than that within the window.
+		for _, hit := range p.Recent {
+			if hit.T >= since {
 				domains[h]++
 			}
 		}
-		t := time.UnixMilli(int64(v.Time))
-		if i := int(t.Sub(day0).Hours() / 24); t.After(day0) && i >= 0 && i < 14 {
-			days[i][v.Device]++
+	}
+	for i := range days {
+		for dev, n := range s.data.Daily[day0.AddDate(0, 0, i).Format("2006-01-02")] {
+			days[i][dev] += n
 		}
 	}
 	type kv struct {
@@ -621,8 +791,10 @@ func (s *Store) status(w http.ResponseWriter, r *http.Request) {
 		size = st.Size()
 	}
 	perDevice := map[string]int{}
-	for _, v := range s.data.History {
-		perDevice[v.Device]++
+	for _, p := range s.data.Pages {
+		for dev, d := range p.Devices {
+			perDevice[dev] += d.Count
+		}
 	}
 	devices := map[string]any{}
 	for name, d := range s.devices {
@@ -636,7 +808,7 @@ func (s *Store) status(w http.ResponseWriter, r *http.Request) {
 		"now":       time.Now().UnixMilli(),
 		"started":   s.started,
 		"bookmarks": map[string]any{"rev": s.data.Bookmarks.Rev, "updated": s.data.Bookmarks.Updated, "device": s.data.Bookmarks.Device, "count": countRoots(s.data.Bookmarks.Roots)},
-		"history":   map[string]any{"total": len(s.data.History), "max": s.maxHist},
+		"history":   map[string]any{"total": len(s.data.Pages), "visits": s.visits(), "max": s.maxHist},
 		"dataSize":  size,
 		"backups":   backups,
 		"devices":   devices,
@@ -690,7 +862,7 @@ func main() {
 	dir := flag.String("data", "/var/lib/mimir", "data directory")
 	keep := flag.Int("keep", 14, "daily backups to keep")
 	keepVers := flag.Int("versions", 50, "bookmark versions to keep")
-	maxHist := flag.Int("max-history", 200000, "history entries to keep")
+	maxHist := flag.Int("max-history", 200000, "history pages (distinct URLs) to keep")
 	extPath := flag.String("extension", "", "serve this extension zip instead of the embedded one")
 	flag.Parse()
 

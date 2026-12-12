@@ -68,7 +68,7 @@ Put an HTTPS reverse proxy in front of it. With Caddy that is three lines, see
 | `-data` | `/var/lib/mimir` | data directory |
 | `-keep` | `14` | daily backups to keep |
 | `-versions` | `50` | bookmark versions to keep |
-| `-max-history` | `200000` | history entries to keep |
+| `-max-history` | `200000` | history pages (distinct URLs) to keep; the least recently visited go first |
 
 ### Extension
 
@@ -89,6 +89,9 @@ Put an HTTPS reverse proxy in front of it. With Caddy that is three lines, see
   - A device with changes sends its tree and says which revision it started from. If another device got there first, the server refuses, and the device merges the two trees and tries again. Nothing is overwritten.
   - When both sides changed, items are merged, so nothing is lost; something deleted on one side can come back in that case.
 - **History** is uploaded once per visit, starting with the last seven days, and searched on the server. It is not written into the other browsers' own history, because the extension API cannot set visit times.
+  - The server keeps one entry per page: the number of visits from each device, the time of the last one, and the times of the last 20 visits. Two different pages on the same site stay separate entries.
+  - Tracking parameters (`utm_*`, `fbclid`, `gclid` and similar) are removed first, so the same page reached through different links is one entry. Parameters that pick the content, such as `?v=` on YouTube, are kept.
+  - A data file in the old one-entry-per-visit format is converted when the server starts, and the original is kept as `data-before-pages.json`.
 - **Tabs:** each device reports its open tabs on every sync. A sent tab waits on the server until the receiving device picks it up.
 - Devices sync every minute, two seconds after a bookmark change, and when the browser starts.
 
@@ -97,6 +100,9 @@ Put an HTTPS reverse proxy in front of it. With Caddy that is three lines, see
 [`tests/e2e.mjs`](tests/e2e.mjs) starts two Helium profiles against a local server and runs 28 checks:
 setup through the popup, merging, concurrent offline edits, history search, open and sent tabs, both
 answers of the mass-delete guard, version restore, the update notice and the dashboard.
+
+`cd server && go test` checks how history is stored: tracking parameters, merging visits into pages,
+resent visits, the page limit and converting the old format.
 
 ```sh
 ./mimir-server -addr 127.0.0.1:18585 -data /tmp/mimir-test -extension newer.zip &

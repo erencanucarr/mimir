@@ -110,7 +110,7 @@ async function search() {
   for (const v of r.items) {
     if (seen.has(v.url)) continue;
     seen.add(v.url);
-    ul.append(link(v.url, v.title, `${v.device} · ${ago(v.time)} · ${v.url}`));
+    ul.append(link(v.url, v.title, `${v.device} · ${ago(v.time)}${v.count > 1 ? ` · ${v.count} visits` : ""} · ${v.url}`));
   }
 }
 

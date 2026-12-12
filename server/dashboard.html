@@ -260,7 +260,7 @@ async function load() {
   const last = d.backups[0];
   $("cards").innerHTML =
     card("Bookmarks", num(d.bookmarks.count), d.bookmarks.updated ? `last change ${esc(d.bookmarks.device || "?")} · ${ago(d.bookmarks.updated, now)}` : "none yet") +
-    card("History entries", num(d.history.total), `limit ${num(d.history.max)}`) +
+    card("History", `${num(d.history.total)} pages`, `${num(d.history.visits ?? d.history.total)} visits · limit ${num(d.history.max)} pages`) +
     card("Data", size(d.dataSize), `version ${d.bookmarks.rev}`) +
     card("Last backup", last ? new Date(last.time).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "—", last ? `${d.backups.length} backup${d.backups.length === 1 ? "" : "s"} · ${size(last.size)}` : "none yet") +
     card("Extension", esc(d.extension || "—"), d.extension ? `<a href="/api/extension.zip">Download</a>` : "");

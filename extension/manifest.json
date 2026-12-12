@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Mimir",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Bookmark, history and tab sync for Helium, on your own server.",
   "permissions": ["bookmarks", "history", "storage", "alarms", "tabs", "contextMenus"],
   "host_permissions": ["http://*/*", "https://*/*"],
